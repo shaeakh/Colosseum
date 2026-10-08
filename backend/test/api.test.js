@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import app from '../src/app.js';
+import { connectDB, disconnectDB } from '../src/config/database.js';
 
-test('Colosseum Backend API Tests', async (t) => {
+test('Colosseum Backend MongoDB & API Integration Tests', async (t) => {
   let server;
   const testPort = 3099;
   const baseUrl = `http://localhost:${testPort}`;
 
-  await t.test('start server for test', async () => {
+  await t.test('connect to MongoDB and start test server', async () => {
+    await connectDB();
     await new Promise((resolve) => {
       server = app.listen(testPort, resolve);
     });
@@ -18,48 +20,111 @@ test('Colosseum Backend API Tests', async (t) => {
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.status, 'running');
-    assert.equal(data.name, 'Colosseum Audio Tour Backend API');
   });
 
-  await t.test('GET /api/health returns 200 ok', async () => {
-    const res = await fetch(`${baseUrl}/api/health`);
+  await t.test('GET /api/v1/health returns 200 ok', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/health`);
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.status, 'ok');
-    assert.equal(data.service, 'colosseum-backend');
   });
 
-  await t.test('GET /api/tours/floors returns floor list', async () => {
-    const res = await fetch(`${baseUrl}/api/tours/floors`);
+  await t.test('GET /api/v1/sync/manifest returns package manifest', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/sync/manifest`);
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.success, true);
-    assert.ok(Array.isArray(data.data));
+    assert.equal(data.data.packageVersion, '1.0.0');
+    assert.equal(data.data.totalFloors, 4);
+    assert.equal(data.data.totalViewpoints, 28);
+  });
+
+  await t.test('GET /api/v1/tours/bundle returns complete offline tour package', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/tours/bundle?lang=en`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.success, true);
+    const bundle = body.data;
+
+    // Check bundle integrity
+    assert.ok(bundle.manifest);
+    assert.equal(bundle.landmarks.length, 5);
+    assert.equal(bundle.floors.length, 4);
+
+    // Verify all 28 viewpoints exist across the 4 floors
+    const totalVps = bundle.floors.reduce((acc, f) => acc + f.viewpoints.length, 0);
+    assert.equal(totalVps, 28);
+
+    // Verify sample viewpoint properties
+    const firstVp = bundle.floors[0].viewpoints[0];
+    assert.ok(firstVp.id);
+    assert.ok(firstVp.title);
+    assert.ok(firstVp.description);
+    assert.ok(firstVp.normalizedX !== undefined);
+  });
+
+  await t.test('GET /api/v1/floors returns floor overview list', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/floors`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.success, true);
     assert.equal(data.data.length, 4);
   });
 
-  await t.test('POST /api/tickets/validate validates token', async () => {
-    const res = await fetch(`${baseUrl}/api/tickets/validate`, {
+  await t.test('GET /api/v1/floors/:id returns specific floor detail', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/floors/floor_underground`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.success, true);
+    assert.equal(data.data.id, 'floor_underground');
+    assert.equal(data.data.viewpoints.length, 7);
+  });
+
+  await t.test('GET /api/v1/landmarks returns 5 calibrated landmark overlays', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/landmarks`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.success, true);
+    assert.equal(data.data.length, 5);
+    const colosseum = data.data.find((l) => l.id === 'colosseum');
+    assert.ok(colosseum);
+    assert.equal(colosseum.widthMeters, 190.0);
+  });
+
+  await t.test('GET /api/v1/languages returns 8 supported languages', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/languages`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.success, true);
+    assert.equal(data.data.length, 8);
+  });
+
+  await t.test('POST /api/v1/tickets/validate validates seeded demo token', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/tickets/validate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: 'COL-TEST-123' }),
+      body: JSON.stringify({ token: 'COL-DEMO-2026', deviceId: 'test-device-1' }),
     });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.success, true);
-    assert.equal(data.data.token, 'COL-TEST-123');
+    assert.equal(data.data.isValid, true);
+    assert.equal(data.data.tier, 'full_access');
   });
 
-  await t.test('GET /api/nonexistent returns 404', async () => {
-    const res = await fetch(`${baseUrl}/api/nonexistent`);
-    assert.equal(res.status, 404);
+  await t.test('POST /api/v1/tickets/validate rejects invalid token', async () => {
+    const res = await fetch(`${baseUrl}/api/v1/tickets/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'INVALID-TOKEN-999' }),
+    });
+    assert.equal(res.status, 400);
     const data = await res.json();
     assert.equal(data.success, false);
   });
 
-  await t.test('teardown server', async () => {
-    await new Promise((resolve) => {
-      server.close(resolve);
-    });
+  await t.test('teardown server and disconnect DB', async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await disconnectDB();
   });
 });

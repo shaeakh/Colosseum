@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { getFloors, getTourOverview } from '../controllers/tourController.js';
+import { getTourBundle } from '../controllers/tourController.js';
 
 const router = Router();
 
-router.get('/overview', getTourOverview);
-router.get('/floors', getFloors);
+// Single network roundtrip full bundle for offline download
+router.get('/bundle', getTourBundle);
 
 export default router;
