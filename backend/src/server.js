@@ -1,12 +1,14 @@
 import app from './app.js';
 import { config } from './config/environment.js';
 import { connectDB, disconnectDB } from './config/database.js';
+import { autoSeedIfEmpty } from './scripts/seedDatabase.js';
 
 let server;
 
 const startServer = async () => {
   try {
     await connectDB();
+    await autoSeedIfEmpty();
 
     server = app.listen(config.port, () => {
       console.log(`===============================================`);

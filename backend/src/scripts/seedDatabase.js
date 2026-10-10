@@ -16,9 +16,11 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const seedDatabase = async () => {
+export const seedDatabase = async ({ disconnectOnComplete = true, shouldConnect = true } = {}) => {
   console.log('🌱 Starting MongoDB database seeding...');
-  await connectDB();
+  if (shouldConnect) {
+    await connectDB();
+  }
 
   const seedFilePath = path.join(__dirname, '../data/seed/colosseum_mvp_seed.json');
   if (!fs.existsSync(seedFilePath)) {
@@ -133,7 +135,17 @@ export const seedDatabase = async () => {
     `   - 📦 Sync Manifest: v${manifest.packageVersion} (${contentHash.substring(0, 10)}...)`
   );
 
-  await disconnectDB();
+  if (disconnectOnComplete) {
+    await disconnectDB();
+  }
+};
+
+export const autoSeedIfEmpty = async () => {
+  const floorCount = await Floor.countDocuments();
+  if (floorCount === 0) {
+    console.log('🌱 Database is empty. Running initial auto-seed...');
+    await seedDatabase({ disconnectOnComplete: false, shouldConnect: false });
+  }
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

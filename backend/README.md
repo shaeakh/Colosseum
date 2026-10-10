@@ -1,22 +1,18 @@
 # Colosseum Backend API
 
-Lightweight, modern Node.js / Express backend service for the **Colosseum Audio Tour Guide** project.
+Lightweight, modern Node.js / Express / MongoDB backend service for the **Colosseum Audio Tour Guide** project.
 
 ## Features
 
 - **Modern ES Modules (`"type": "module"`)**
-- **Express 5** RESTful routing architecture
-- **Code Quality & Consistency**: ESLint 10 (Flat Config) + Prettier 3
-- **Git Hooks**: Husky 9 + `lint-staged` for automatic formatting & linting before commit
-- **CORS & JSON parsing** enabled out of the box
-- **Request logging middleware** with response timing
-- **Centralized Error & 404 Handling**
-- **Environment configuration** via `.env` / `dotenv`
-- **Native Test Runner (`node:test`)** with zero external testing dependencies
-- **Colosseum MVP Endpoints**:
-  - Service health status (`/api/health`)
-  - Tour metadata & Colosseum 4-floor data (`/api/tours/overview`, `/api/tours/floors`)
-  - Ticket token access validation (`/api/tickets/validate`)
+- **MongoDB & Mongoose ODM**: Fully relational schema design with GeoJSON `2dsphere` spatial indexing.
+- **Repository Design Pattern**: Strict abstraction of database logic from business and controller layers.
+- **Auto-Seeding**: Automatic initial database seeding on clean boot with 28 authentic viewpoints, 4 monument floors, 24 itineraries, and 5 archaeological landmarks.
+- **Docker & Docker Compose**: Multi-container setup with Node.js and MongoDB 7.0 healthchecks.
+- **Media CDN Ready**: Cloudinary media storage with local asset fallback.
+- **Code Quality & Consistency**: ESLint 10 (Flat Config) + Prettier 3.
+- **Git Hooks**: Husky 9 + `lint-staged` for automatic formatting & linting before commit.
+- **Native Test Runner (`node:test`)** with zero external test dependencies.
 
 ---
 
@@ -24,68 +20,78 @@ Lightweight, modern Node.js / Express backend service for the **Colosseum Audio 
 
 ```
 backend/
+├── .dockerignore         # Docker build ignore rules
 ├── .env                  # Local environment configuration
 ├── .env.example          # Environment variables template
-├── .gitignore            # Git ignore rules (node_modules, .env, logs)
+├── .gitignore            # Git ignore rules
 ├── .husky/               # Husky Git hooks (pre-commit)
-├── .prettierrc           # Prettier code formatting rules
+├── .prettierrc           # Prettier configuration
 ├── .prettierignore       # Prettier ignore list
+├── deploy.sh             # VPS deployment script wrapper
+├── deploy.py             # Automated VPS deployment script
+├── Dockerfile            # Container definition (node:24-alpine)
+├── docker-compose.yml    # Multi-container orchestration (Backend + MongoDB)
 ├── eslint.config.js      # ESLint Flat Config rules
 ├── package.json          # Node package definition & scripts
 ├── README.md             # Project documentation
 ├── src/
-│   ├── app.js            # Express application setup & middleware registration
-│   ├── server.js         # HTTP server entry point with graceful shutdown
+│   ├── app.js            # Express application setup
+│   ├── server.js         # HTTP server entry point with auto-seeding
 │   ├── config/
-│   │   └── environment.js# Environment config loader
-│   ├── controllers/
-│   │   ├── healthController.js # Service health check handler
-│   │   ├── tourController.js   # Colosseum floors & tour overview handlers
-│   │   └── ticketController.js # Ticket token verification handler
-│   ├── middleware/
-│   │   ├── errorHandler.js     # 404 & global exception handlers
-│   │   └── requestLogger.js    # HTTP request logging with duration
-│   └── routes/
-│       ├── healthRoutes.js     # Health route definitions
-│       ├── index.js            # Aggregate API router (/api)
-│       ├── ticketRoutes.js     # Ticket token validation routes
-│       └── tourRoutes.js       # Tours & floors route definitions
+│   │   ├── cloudinary.js # Cloudinary SDK config
+│   │   ├── database.js   # Mongoose MongoDB connection
+│   │   └── environment.js# Environment configuration
+│   ├── controllers/      # REST API Controllers
+│   ├── models/           # Mongoose Data Models
+│   ├── repositories/     # Repository Pattern implementations
+│   ├── routes/           # Express Routers
+│   ├── scripts/          # Database Seeding & Extraction
+│   └── services/         # Domain Business Services
 └── test/
-    └── api.test.js       # Integration test suite (native node:test)
+    └── api.test.js       # Integration test suite (13 automated tests)
 ```
 
 ---
 
 ## Getting Started
 
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) v18+ (tested on Node v24)
-- [npm](https://www.npmjs.com/) v9+
-
-### Installation
+### Local Development (without Docker)
 
 ```bash
 cd project/backend
 npm install
+cp .env.example .env
+npm run db:seed    # Seeds MongoDB with 28 viewpoints, 4 floors, 5 landmarks
+npm run dev        # Starts with auto-reload (node --watch)
 ```
 
-### Environment Configuration
+### Docker & Docker Compose
 
-Copy the example environment file if not already present:
+Run the full stack (Node.js Backend + MongoDB) in Docker:
 
 ```bash
-cp .env.example .env
+# Build and start both containers
+docker compose up -d --build
+
+# View container status & logs
+docker compose ps
+docker compose logs backend -f
+
+# Stop containers
+docker compose down
 ```
 
-Default configuration variables:
+---
 
-| Variable      | Default       | Description                                        |
-| :------------ | :------------ | :------------------------------------------------- |
-| `PORT`        | `3000`        | Port on which the HTTP server listens              |
-| `NODE_ENV`    | `development` | Runtime environment (`development` / `production`) |
-| `API_PREFIX`  | `/api`        | Base path prefix for all API routes                |
-| `CORS_ORIGIN` | `*`           | Allowed CORS origins for mobile/web clients        |
+## VPS Deployment
+
+To deploy to the remote VPS (`165.99.219.254`):
+
+```bash
+npm run deploy
+# or
+./deploy.sh
+```
 
 ---
 
@@ -95,52 +101,23 @@ Default configuration variables:
 | :--------------------- | :-------------------------------------------------------------------- |
 | `npm run dev`          | Runs the server in development mode with auto-reload (`node --watch`) |
 | `npm start`            | Runs the production server (`node src/server.js`)                     |
+| `npm run db:seed`      | Seeds local MongoDB with 28 viewpoints, 4 floors, 5 landmarks         |
+| `npm run deploy`       | Deploys containerized stack to VPS via automated script               |
 | `npm test`             | Runs the automated integration test suite (`node --test`)             |
 | `npm run lint`         | Runs ESLint across all JavaScript files                               |
 | `npm run lint:fix`     | Runs ESLint and automatically fixes fixable issues                    |
 | `npm run format`       | Formats all code using Prettier                                       |
 | `npm run format:check` | Verifies code formatting with Prettier                                |
-| `npm run prepare`      | Sets up Husky git hooks                                               |
 
 ---
 
 ## API Endpoints
 
-### 1. Root & Health
-
-- **`GET /`**
-  - Returns service status and documentation link.
-- **`GET /api/health`**
-  - Returns service health, uptime, timestamp, and version.
-
-### 2. Tours & Floors
-
-- **`GET /api/tours/overview`**
-  - Returns Colosseum monument metadata, GPS coordinates, and language support.
-- **`GET /api/tours/floors`**
-  - Returns the list of 4 Colosseum floors (Underground, Level 1, Level 2, Level 3).
-
-### 3. Ticket Validation
-
-- **`POST /api/tickets/validate`**
-  - Validates a visitor's physical ticket token (e.g. `COL-12345`).
-  - **Body:**
-    ```json
-    {
-      "token": "COL-12345"
-    }
-    ```
-  - **Response:**
-    ```json
-    {
-      "success": true,
-      "message": "Token validated successfully.",
-      "data": {
-        "token": "COL-12345",
-        "isValid": true,
-        "tier": "full_access",
-        "expiresAt": "2026-10-09T18:00:00.000Z",
-        "floorsAllowed": ["underground", "level_1", "level_2", "level_3"]
-      }
-    }
-    ```
+- **`GET /api/v1/health`**: Health status check.
+- **`GET /api/v1/sync/manifest`**: Package version & checksum for offline delta sync.
+- **`GET /api/v1/tours/bundle?lang=en`**: Complete offline tour package in one network roundtrip.
+- **`GET /api/v1/floors`**: List of monument floors.
+- **`GET /api/v1/floors/:id`**: Floor details with viewpoints and itineraries.
+- **`GET /api/v1/landmarks`**: 5 calibrated archaeological ground overlays.
+- **`GET /api/v1/languages`**: 8 supported tour languages.
+- **`POST /api/v1/tickets/validate`**: Physical voucher ticket token validation.
