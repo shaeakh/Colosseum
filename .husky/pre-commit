@@ -1,0 +1,13 @@
+#!/usr/bin/env sh
+
+# Colosseum Pre-commit Hook
+
+# Run lint-staged for colosseum_web
+if [ -d "colosseum_web" ]; then
+  (cd colosseum_web && npx lint-staged)
+fi
+
+# Run lint-staged for backend
+if [ -d "backend" ]; then
+  (cd backend && npx lint-staged)
+fi
